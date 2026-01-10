@@ -13,6 +13,7 @@ from sklearn.metrics import ConfusionMatrixDisplay
 import matplotlib.pyplot as plt
 from sklearn.base import clone
 import joblib
+from sklearn.metrics import precision_score, recall_score
 USE_IMBLEARN = True
 USE_XGBOOST = True
 
@@ -118,6 +119,18 @@ def eval_model(
 
 def eval_binary_with_thresholds(name: str, pipe: Pipeline, X: pd.DataFrame, y_binary: pd.Series, thresholds=(0.5, 0.18)):
     oof_pred, oof_proba = oof_predictions_and_proba(pipe, X, y_binary, positive_label=1)
+    for t in [0.5, 0.18]:
+        yhat = (oof_proba >= t).astype(int)
+        print("\nthr=", t)
+        print("precision:", precision_score(y_binary, yhat))
+        print("recall   :", recall_score(y_binary, yhat))
+        print("f1       :", f1_score(y_binary, yhat))
+    print("OOF proba summary:", oof_proba.describe())
+    print("Share predicted High @0.18:", (oof_proba >= 0.18).mean())
+    print("Share predicted High @0.50:", (oof_proba >= 0.50).mean())
+
+    print("Mean proba for TRUE High:", oof_proba[y_binary==1].mean())
+    print("Mean proba for TRUE Not-High:", oof_proba[y_binary==0].mean())
 
     for t in thresholds:
         y_hat = (oof_proba >= t).astype(int)
@@ -327,6 +340,21 @@ def main():
             min_samples_leaf=2,
         )),
     ])
+
+    _, oof_proba = oof_predictions_and_proba(
+    pipe=rf_binary_pipe,
+    X=X,
+    y=y_binary,
+    positive_label=1
+    )
+
+    ths = np.linspace(0.05, 0.95, 91)
+    f1s = [f1_score(y_binary, (oof_proba >= t).astype(int)) for t in ths]
+    t_best = ths[int(np.argmax(f1s))]
+
+    print("\nBest OOF threshold:", round(t_best, 3),
+      "| Best OOF F1:", round(max(f1s), 3))
+
 
     eval_binary_with_thresholds(
         name="RandomForest_Binary_High_vs_NotHigh",
